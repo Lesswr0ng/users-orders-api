@@ -1,0 +1,70 @@
+@host = http://localhost:5000
+
+### ---------- Users ----------
+
+### List with filters + paging
+GET {{host}}/api/users?city=Chisinau&name=ion&sortBy=name&desc=false&page=1&pageSize=10
+
+### Create
+POST {{host}}/api/users
+Content-Type: application/json
+
+{
+  "name": "Maxim Test",
+  "email": "maxim.test@example.com",
+  "city": "Chisinau"
+}
+
+### Get by id (2nd call should be a cache HIT in the logs)
+GET {{host}}/api/users/REPLACE_USER_ID
+
+### Update (version must match the current one, otherwise 409)
+PUT {{host}}/api/users/REPLACE_USER_ID
+Content-Type: application/json
+
+{
+  "name": "Maxim Updated",
+  "email": "maxim.test@example.com",
+  "city": "Balti",
+  "version": 0
+}
+
+### Orders of a user (sub-resource)
+GET {{host}}/api/users/REPLACE_USER_ID/orders?status=Paid
+
+### Delete (also deletes the user's orders, in a transaction)
+DELETE {{host}}/api/users/REPLACE_USER_ID
+
+### ---------- Orders ----------
+
+### List with filters
+GET {{host}}/api/orders?status=Paid&minTotal=500&maxTotal=20000&from=2026-09-01&sortBy=total&desc=true
+
+### Create
+POST {{host}}/api/orders
+Content-Type: application/json
+
+{
+  "userId": "REPLACE_USER_ID",
+  "product": "Monitor",
+  "quantity": 2,
+  "unitPrice": 4299.00
+}
+
+### Get by id
+GET {{host}}/api/orders/REPLACE_ORDER_ID
+
+### Update
+PUT {{host}}/api/orders/REPLACE_ORDER_ID
+Content-Type: application/json
+
+{
+  "product": "Monitor",
+  "quantity": 3,
+  "unitPrice": 4299.00,
+  "status": "Paid",
+  "version": 0
+}
+
+### Delete
+DELETE {{host}}/api/orders/REPLACE_ORDER_ID
