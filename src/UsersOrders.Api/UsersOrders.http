@@ -1,11 +1,19 @@
+### Visual Studio HTTP client. Everything goes through Nginx (port 5000).
+### Send "createUser" first, then "createOrder": the requests below reuse their ids.
 @host = http://localhost:5000
+@userId = {{createUser.response.body.$.id}}
+@orderId = {{createOrder.response.body.$.id}}
 
 ### ---------- Users ----------
 
-### List with filters + paging
-GET {{host}}/api/users?city=Chisinau&name=ion&sortBy=name&desc=false&page=1&pageSize=10
+### List (paging)
+GET {{host}}/api/users?page=1&pageSize=10
 
-### Create
+### List with filters
+GET {{host}}/api/users?city=Balti&name=ion&sortBy=name&desc=false
+
+### Create (change the email to create another user, it must be unique)
+# @name createUser
 POST {{host}}/api/users
 Content-Type: application/json
 
@@ -16,10 +24,10 @@ Content-Type: application/json
 }
 
 ### Get by id (2nd call should be a cache HIT in the logs)
-GET {{host}}/api/users/REPLACE_USER_ID
+GET {{host}}/api/users/{{userId}}
 
 ### Update (version must match the current one, otherwise 409)
-PUT {{host}}/api/users/REPLACE_USER_ID
+PUT {{host}}/api/users/{{userId}}
 Content-Type: application/json
 
 {
@@ -30,32 +38,30 @@ Content-Type: application/json
 }
 
 ### Orders of a user (sub-resource)
-GET {{host}}/api/users/REPLACE_USER_ID/orders?status=Paid
-
-### Delete (also deletes the user's orders, in a transaction)
-DELETE {{host}}/api/users/REPLACE_USER_ID
+GET {{host}}/api/users/{{userId}}/orders
 
 ### ---------- Orders ----------
 
 ### List with filters
-GET {{host}}/api/orders?status=Paid&minTotal=500&maxTotal=20000&from=2026-09-01&sortBy=total&desc=true
+GET {{host}}/api/orders?status=Paid&minTotal=500&maxTotal=20000&sortBy=total&desc=true
 
-### Create
+### Create (for the user created above)
+# @name createOrder
 POST {{host}}/api/orders
 Content-Type: application/json
 
 {
-  "userId": "REPLACE_USER_ID",
+  "userId": "{{userId}}",
   "product": "Monitor",
   "quantity": 2,
   "unitPrice": 4299.00
 }
 
 ### Get by id
-GET {{host}}/api/orders/REPLACE_ORDER_ID
+GET {{host}}/api/orders/{{orderId}}
 
 ### Update
-PUT {{host}}/api/orders/REPLACE_ORDER_ID
+PUT {{host}}/api/orders/{{orderId}}
 Content-Type: application/json
 
 {
@@ -66,5 +72,8 @@ Content-Type: application/json
   "version": 0
 }
 
-### Delete
-DELETE {{host}}/api/orders/REPLACE_ORDER_ID
+### Delete order
+DELETE {{host}}/api/orders/{{orderId}}
+
+### Delete user (also deletes the user's orders, in a transaction)
+DELETE {{host}}/api/users/{{userId}}

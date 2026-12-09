@@ -55,3 +55,41 @@ MongoDB Compass connects with: `mongodb://localhost:27017/?directConnection=true
 | POST | /api/orders | |
 | PUT | /api/orders/{id} | body has `version` |
 | DELETE | /api/orders/{id} | |
+
+## Tests
+
+```
+dotnet test tests/UsersOrders.UnitTests --filter "Category!=Demo"   # 5 unit tests (mocks, no Docker)
+dotnet test tests/UsersOrders.IntegrationTests                      # 5 integration tests (Docker must be running)
+```
+
+The integration tests start a real MongoDB (single-node replica set) and Redis with Testcontainers.
+
+## CI/CD (`.github/workflows/ci-cd.yml`)
+
+`test` → `build-and-push` → `deploy`. Each job runs only if the previous one succeeded:
+
+1. **test**: build, then the 5 unit and 5 integration tests. On every push and pull request.
+2. **build-and-push**: builds the images `api`, `gateway`, `mongo` and `mongo-init` and pushes them to `ghcr.io/lesswr0ng/users-orders-api/...`. Only on `main`.
+3. **deploy**: points the Azure container apps to the new images. Runs only when the repository variable `DEPLOY_ENABLED` is `true`.
+
+**Failing test demo:** go to Actions → CI/CD → Run workflow and tick `run_failing_demo`. The intentionally failing test fails, so `build-and-push` and `deploy` are skipped.
+
+## Azure deployment
+
+```
+gateway (public HTTPS) → api1 | api2 | api3 (internal HTTP) → redis, mongo1/2/3 (internal TCP)
+```
+
+Every component is a separate Azure Container App in one environment inside a VNet. The VNet is needed for TCP ingress.
+
+One-time setup:
+1. Push to `main` so CI pushes the images, then make the 4 packages Public (GitHub profile → Packages → package → Package settings → Change visibility).
+2. In Azure Cloud Shell (Bash), run:
+   `git clone https://github.com/Lesswr0ng/users-orders-api && bash users-orders-api/deploy/azure/setup.sh`
+3. Run the `az ad sp create-for-rbac ...` command that the script prints at the end, then save its JSON output as the repo secret `AZURE_CREDENTIALS`.
+4. Add the repo variable `DEPLOY_ENABLED` = `true` (Settings → Secrets and variables → Actions → Variables).
+
+After that, every push to `main` that passes the tests deploys automatically.
+
+To delete everything (and stop the costs): `az group delete -n users-orders-rg --yes`

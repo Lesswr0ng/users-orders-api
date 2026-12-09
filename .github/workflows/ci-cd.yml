@@ -1,0 +1,116 @@
+# CI/CD: every push/PR runs the tests. Only if ALL tests pass on main are the
+# Docker images built, pushed to GitHub Container Registry and deployed to Azure.
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      run_failing_demo:
+        description: "Also run the intentionally failing test (shows that a failing test blocks the deploy)"
+        type: boolean
+        default: false
+
+env:
+  RESOURCE_GROUP: users-orders-rg
+
+jobs:
+  # ---------- 1. Verification before deploy ----------
+  test:
+    name: Build and test
+    runs-on: ubuntu-latest   # has Docker, needed by the integration tests (Testcontainers)
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Restore
+        run: dotnet restore UsersOrders.sln
+
+      - name: Build
+        run: dotnet build UsersOrders.sln -c Release --no-restore
+
+      - name: Unit tests
+        run: >
+          dotnet test tests/UsersOrders.UnitTests -c Release --no-build
+          --filter "Category!=Demo"
+          --logger "trx;LogFileName=unit.trx" --results-directory TestResults
+
+      - name: Intentionally failing test (demo)
+        if: ${{ inputs.run_failing_demo }}
+        run: >
+          dotnet test tests/UsersOrders.UnitTests -c Release --no-build
+          --filter "Category=Demo"
+          --logger "trx;LogFileName=demo.trx" --results-directory TestResults
+
+      - name: Integration tests
+        run: >
+          dotnet test tests/UsersOrders.IntegrationTests -c Release --no-build
+          --logger "trx;LogFileName=integration.trx" --results-directory TestResults
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: TestResults
+
+  # ---------- 2. Docker images -> GitHub Container Registry ----------
+  build-and-push:
+    name: Build and push images
+    needs: test                              # skipped if any test failed
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Log in to ghcr.io
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Build and push
+        run: |
+          PREFIX="ghcr.io/${GITHUB_REPOSITORY,,}"   # image names must be lowercase
+          TAG="${{ github.sha }}"
+
+          docker build -t "$PREFIX/api:$TAG" -t "$PREFIX/api:latest" src/UsersOrders.Api
+          docker build -t "$PREFIX/gateway:$TAG" -t "$PREFIX/gateway:latest" deploy/gateway
+          docker build -t "$PREFIX/mongo:$TAG" -t "$PREFIX/mongo:latest" deploy/mongo
+          docker build -t "$PREFIX/mongo-init:$TAG" -t "$PREFIX/mongo-init:latest" -f deploy/mongo-init/Dockerfile .
+
+          for image in api gateway mongo mongo-init; do
+            docker push --all-tags "$PREFIX/$image"
+          done
+
+  # ---------- 3. Deploy to Azure Container Apps ----------
+  deploy:
+    name: Deploy to Azure
+    needs: build-and-push
+    # Turned on by the repository variable DEPLOY_ENABLED=true (after deploy/azure/setup.sh was run once)
+    if: ${{ vars.DEPLOY_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: azure/login@v2
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+
+      - name: Update container apps to the new images
+        run: |
+          az extension add --name containerapp --upgrade --yes
+          PREFIX="ghcr.io/${GITHUB_REPOSITORY,,}"
+          TAG="${{ github.sha }}"
+
+          for app in api1 api2 api3; do
+            az containerapp update -g "$RESOURCE_GROUP" -n "$app" --image "$PREFIX/api:$TAG" -o none
+          done
+          az containerapp update -g "$RESOURCE_GROUP" -n gateway --image "$PREFIX/gateway:$TAG" -o none
+
+          URL=$(az containerapp show -g "$RESOURCE_GROUP" -n gateway --query properties.configuration.ingress.fqdn -o tsv)
+          echo "Deployed: https://$URL/api/users" >> "$GITHUB_STEP_SUMMARY"
