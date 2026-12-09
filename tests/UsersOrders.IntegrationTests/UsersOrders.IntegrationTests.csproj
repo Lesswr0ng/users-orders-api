@@ -13,7 +13,7 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="3.*" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.*" />
     <!-- Real MongoDB and Redis in throwaway Docker containers (needs Docker running) -->
-    <PackageReference Include="Testcontainers.MongoDb" Version="4.*" />
+    <PackageReference Include="Testcontainers" Version="4.*" />
     <PackageReference Include="Testcontainers.Redis" Version="4.*" />
   </ItemGroup>
 
