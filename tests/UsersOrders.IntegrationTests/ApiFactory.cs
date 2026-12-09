@@ -14,6 +14,8 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
     private readonly MongoDbContainer _mongo = new MongoDbBuilder()
         .WithImage("mongo:7")
+        .WithUsername(string.Empty)   // no login: throwaway test database
+        .WithPassword(string.Empty)
         .WithReplicaSet()
         .Build();
 
@@ -25,11 +27,16 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     {
         await Task.WhenAll(_mongo.StartAsync(), _redis.StartAsync());
 
-        // Talk to the container's port directly (the replica set member's own host name isn't reachable from here)
-        var mongoConnectionString = new MongoUrlBuilder(_mongo.GetConnectionString()) { DirectConnection = true }.ToString();
+          // Talk to the container's port directly (the replica set member's own host name isn't reachable from here)
+          var mongoConnectionString = new MongoUrlBuilder(_mongo.GetConnectionString())
+          {
+               DirectConnection = true,
+               Username = null,
+               Password = null
+          }.ToString();
 
-        // Same keys as in docker-compose.yml; read by the API when it starts (first CreateClient call)
-        Environment.SetEnvironmentVariable("Mongo__ConnectionString", mongoConnectionString);
+          // Same keys as in docker-compose.yml; read by the API when it starts (first CreateClient call)
+          Environment.SetEnvironmentVariable("Mongo__ConnectionString", mongoConnectionString);
         Environment.SetEnvironmentVariable("Mongo__Database", Database);
         Environment.SetEnvironmentVariable("Mongo__ReadNodeTag", "");
         Environment.SetEnvironmentVariable("ConnectionStrings__Redis", _redis.GetConnectionString() + ",abortConnect=false");
