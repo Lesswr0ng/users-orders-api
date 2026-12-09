@@ -80,10 +80,12 @@ jobs:
           PREFIX="ghcr.io/${GITHUB_REPOSITORY,,}"   # image names must be lowercase
           TAG="${{ github.sha }}"
 
-          docker build -t "$PREFIX/api:$TAG" -t "$PREFIX/api:latest" src/UsersOrders.Api
-          docker build -t "$PREFIX/gateway:$TAG" -t "$PREFIX/gateway:latest" deploy/gateway
-          docker build -t "$PREFIX/mongo:$TAG" -t "$PREFIX/mongo:latest" deploy/mongo
-          docker build -t "$PREFIX/mongo-init:$TAG" -t "$PREFIX/mongo-init:latest" -f deploy/mongo-init/Dockerfile .
+          SOURCE="org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY"
+
+          docker build --label "$SOURCE" -t "$PREFIX/api:$TAG" -t "$PREFIX/api:latest" src/UsersOrders.Api
+          docker build --label "$SOURCE" -t "$PREFIX/gateway:$TAG" -t "$PREFIX/gateway:latest" deploy/gateway
+          docker build --label "$SOURCE" -t "$PREFIX/mongo:$TAG" -t "$PREFIX/mongo:latest" deploy/mongo
+          docker build --label "$SOURCE" -t "$PREFIX/mongo-init:$TAG" -t "$PREFIX/mongo-init:latest" -f deploy/mongo-init/Dockerfile .
 
           for image in api gateway mongo mongo-init; do
             docker push --all-tags "$PREFIX/$image"
