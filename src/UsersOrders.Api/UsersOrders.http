@@ -1,6 +1,6 @@
 ### Visual Studio HTTP client. Everything goes through Nginx (port 5000).
 ### Send "createUser" first, then "createOrder": the requests below reuse their ids.
-@host = http://localhost:5000
+@host = https://gateway.thankfulsky-bf91c334.westeurope.azurecontainerapps.io
 @userId = {{createUser.response.body.$.id}}
 @orderId = {{createOrder.response.body.$.id}}
 
@@ -18,8 +18,8 @@ POST {{host}}/api/users
 Content-Type: application/json
 
 {
-  "name": "Maxim Test",
-  "email": "maxim.test@example.com",
+  "name": "TESTUSER",
+  "email": "testuser.test@example.com",
   "city": "Chisinau"
 }
 
